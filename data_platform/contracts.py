@@ -19,7 +19,7 @@ def validate_events(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     reasons = pd.Series("", index=data.index, dtype="string")
     checks = {
         "invalid_event_time": data["event_time"].isna(),
-        "invalid_amount": data["amount"].isna() | (data["amount"] < 0),
+        "invalid_amount": data["amount"].isna() | ((data["amount"] < 0) & data["event_type"].ne("refund")),
         "invalid_quantity": data["quantity"].isna() | (data["quantity"] < 1),
         "missing_event_id": data["event_id"].isna() | (data["event_id"].astype("string").str.len() == 0),
     }
