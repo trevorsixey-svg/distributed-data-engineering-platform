@@ -1,4 +1,4 @@
-"""Streamlit dashboard for the synthetic event lakehouse."""
+"""Streamlit operations console for the synthetic event lakehouse."""
 from __future__ import annotations
 import json
 from pathlib import Path
@@ -9,43 +9,115 @@ from data_platform.pipeline import run_pipeline
 from data_platform.warehouse import query_category_performance, query_hourly_activity
 
 ROOT=Path(__file__).resolve().parent
-DATA=ROOT/"data"; REPORTS=ROOT/"reports"
-st.set_page_config(page_title="Distributed Data Intelligence",page_icon="🛰️",layout="wide")
-st.markdown("""<style>
-.stApp,[data-testid="stAppViewContainer"],[data-testid="stMain"]{background:#f4f7fb!important;color:#17243a!important}
-.block-container{max-width:1450px;padding-top:1.4rem}
-[data-testid="stMarkdownContainer"],[data-testid="stMarkdownContainer"] p,[data-testid="stMarkdownContainer"] h1,[data-testid="stMarkdownContainer"] h2,[data-testid="stMarkdownContainer"] h3,[data-testid="stWidgetLabel"],[data-testid="stMetricLabel"],[data-testid="stMetricValue"]{color:#17243a!important}
-[data-testid="stMetric"]{background:#fff!important;border:1px solid #e2e9f1;border-radius:14px;padding:14px}
-.hero{padding:2rem;border-radius:20px;color:white;background:linear-gradient(115deg,#14243d,#245b70);margin-bottom:1rem}
-.hero h1{color:white!important;font-size:2.6rem}.hero p{color:#e0ebf5!important}
-</style>""",unsafe_allow_html=True)
+DATA=ROOT/"data"
+REPORTS=ROOT/"reports"
+st.set_page_config(page_title="Distributed Data Intelligence",page_icon="🛰️",layout="wide",initial_sidebar_state="expanded")
+st.markdown("""
+<style>
+:root{--ink:#17243a;--muted:#64748b;--line:#e3eaf1;--blue:#315b91;--teal:#16877f;--gold:#d69e36;--canvas:#f3f6fa}
+.stApp,[data-testid="stAppViewContainer"],[data-testid="stMain"]{background:var(--canvas)!important;color:var(--ink)!important}
+.block-container{max-width:1480px;padding-top:1.35rem;padding-bottom:3rem}
+[data-testid="stSidebar"]{background:#fff;border-right:1px solid var(--line)}
+[data-testid="stMarkdownContainer"],[data-testid="stMarkdownContainer"] p,[data-testid="stMarkdownContainer"] li,[data-testid="stMarkdownContainer"] h1,[data-testid="stMarkdownContainer"] h2,[data-testid="stMarkdownContainer"] h3,[data-testid="stWidgetLabel"],[data-testid="stMetricLabel"],[data-testid="stMetricValue"],label{color:var(--ink)!important}
+.hero{padding:2.1rem 2.3rem;border-radius:22px;color:#fff;background:linear-gradient(118deg,#13263c 0%,#1f5367 58%,#16877f 100%);margin-bottom:1.15rem;box-shadow:0 14px 34px rgba(25,48,78,.12);position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;width:270px;height:270px;right:-85px;top:-155px;border:1px solid rgba(255,255,255,.18);border-radius:50%;box-shadow:0 0 0 30px rgba(255,255,255,.04),0 0 0 65px rgba(255,255,255,.025)}
+.hero .eyebrow{font-size:.72rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#cfe8e7}
+.hero h1{color:#fff!important;font-size:clamp(2rem,4vw,3rem);line-height:1.08;letter-spacing:-.04em;margin:.65rem 0}
+.hero p{color:#e1edf5!important;max-width:850px;line-height:1.65;margin:0}
+.section-kicker{font-size:.69rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--teal);margin:.3rem 0 .2rem}
+.section-title{font-size:1.4rem;font-weight:760;letter-spacing:-.025em;color:var(--ink);margin:0}
+.section-copy{color:var(--muted);font-size:.9rem;margin:.2rem 0 1rem}
+[data-testid="stMetric"]{background:#fff!important;border:1px solid var(--line);border-radius:15px;padding:15px 17px;box-shadow:0 4px 14px rgba(25,48,78,.035)}
+[data-testid="stMetricLabel"]{color:var(--muted)!important}[data-testid="stMetricValue"]{color:var(--ink)!important;font-weight:760}
+[data-testid="stPlotlyChart"],[data-testid="stDataFrame"]{background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px}
+[data-testid="stTabs"] [data-baseweb="tab-list"]{gap:7px;border-bottom:1px solid var(--line)}
+[data-testid="stTabs"] button[role="tab"]{padding:.72rem .9rem;font-weight:650;color:#41536a!important}
+[data-testid="stTabs"] button[role="tab"][aria-selected="true"]{color:var(--blue)!important}
+.stButton>button,.stDownloadButton>button{border-radius:10px;font-weight:650}
+div[data-testid="stExpander"]{background:#fff;border:1px solid var(--line);border-radius:12px}
+.layer-card{height:100%;padding:1rem 1.1rem;border:1px solid var(--line);border-radius:14px;background:#fff}
+.layer-label{font-size:.68rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin-bottom:.45rem}
+.layer-card h3{font-size:1.08rem;margin:0 0 .35rem;color:#17243a}
+.layer-card p{font-size:.83rem;color:#64748b;margin:0;line-height:1.5}
+.layer-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.footer{border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem;color:#718096;font-size:.78rem}
+</style>
+""",unsafe_allow_html=True)
+
+def section(kicker,title,copy):
+    st.markdown(f'<div class="section-kicker">{kicker}</div><div class="section-title">{title}</div><div class="section-copy">{copy}</div>',unsafe_allow_html=True)
+
+def style_chart(fig,height=360):
+    fig.update_layout(template="plotly_white",height=height,margin=dict(l=12,r=12,t=54,b=12),
+        paper_bgcolor="rgba(255,255,255,0)",plot_bgcolor="rgba(255,255,255,0)",
+        font=dict(family="Arial, sans-serif",color="#53647a",size=12),
+        title=dict(font=dict(size=14,color="#1d2c43"),x=.02,xanchor="left"))
+    fig.update_xaxes(showgrid=False,linecolor="#e6ebf2")
+    fig.update_yaxes(gridcolor="#edf1f6",zeroline=False)
+    return fig
+
 required=[DATA/"gold"/"category"/"category.parquet",DATA/"gold"/"hourly"/"hourly.parquet",REPORTS/"run_summary.json"]
 if not all(p.exists() for p in required):
     with st.spinner("Generating synthetic events and building the Bronze-Silver-Gold lakehouse..."):
         run_pipeline(50000,42)
 summary=json.loads((REPORTS/"run_summary.json").read_text())
-category=query_category_performance(DATA/"gold"); hourly=query_hourly_activity(DATA/"gold")
-st.markdown("<section class='hero'><div>DATA ENGINEERING · STREAMING · LAKEHOUSE ANALYTICS</div><h1>Distributed Data<br>Intelligence Platform</h1><p>Event ingestion, medallion data processing, analytical SQL and pipeline-quality observability.</p></section>",unsafe_allow_html=True)
-st.caption("Synthetic retail event workload · Parquet medallion storage · DuckDB analytical queries")
-m=st.columns(4);m[0].metric("Raw events",f"{summary['raw_events']:,}");m[1].metric("Valid events",f"{summary['valid_events']:,}");m[2].metric("Rejected events",f"{summary['rejected_events']:,}");m[3].metric("Pipeline duration",f"{summary['pipeline_duration_seconds']:.2f}s")
-st.warning("Synthetic data only. Local mode is a single-process reference pipeline; Kafka and Spark are optional integration paths and are not required for this dashboard.")
+category=query_category_performance(DATA/"gold")
+hourly=query_hourly_activity(DATA/"gold")
+
+st.markdown("""<section class="hero"><div class="eyebrow">DATA ENGINEERING · STREAMING · LAKEHOUSE ANALYTICS</div><h1>Distributed Data<br>Intelligence Platform</h1><p>A reproducible event-processing environment combining validated ingestion, medallion storage, analytical SQL and pipeline-quality observability.</p></section>""",unsafe_allow_html=True)
+section("Platform snapshot","Pipeline execution overview","Synthetic retail event workload · Parquet medallion storage · DuckDB analytical queries")
+m=st.columns(4)
+m[0].metric("Raw events",f"{summary['raw_events']:,}")
+m[1].metric("Valid events",f"{summary['valid_events']:,}")
+m[2].metric("Rejected events",f"{summary['rejected_events']:,}")
+m[3].metric("Pipeline duration",f"{summary['pipeline_duration_seconds']:.2f}s")
+st.info("Synthetic data only. The public dashboard runs the lightweight local batch pipeline. Kafka, Spark, MinIO and Airflow are optional infrastructure integrations and are not running as managed services here.")
+
 tabs=st.tabs(["Platform overview","Gold analytics","Data quality","Architecture & run metadata"])
 with tabs[0]:
+    section("01 / Observe","Event activity and medallion layers","Inspect event volume patterns and follow records through the three analytical storage layers.")
     a,b=st.columns(2)
-    a.plotly_chart(px.bar(category,x="category",y="events",color="category",title="Events by product category",template="plotly_white"),use_container_width=True)
-    b.plotly_chart(px.line(hourly,x="event_hour",y="events",title="Hourly event volume",template="plotly_white"),use_container_width=True)
-    st.markdown("### Medallion layers")
-    st.dataframe(pd.DataFrame([{"Layer":"Bronze","Purpose":"Immutable raw events","Path":summary["bronze_path"]},{"Layer":"Silver","Purpose":"Validated, typed and deduplicated records","Path":summary["silver_path"]},{"Layer":"Gold","Purpose":"Curated analytical aggregates","Path":"data/gold/"}]),use_container_width=True,hide_index=True)
+    a.plotly_chart(style_chart(px.bar(category,x="category",y="events",color="category",title="Events by product category",color_discrete_sequence=["#315b91","#16877f","#d69e36","#7b6ca8","#4b88a2","#8b9bb0"])),use_container_width=True)
+    b.plotly_chart(style_chart(px.line(hourly,x="event_hour",y="events",markers=True,title="Hourly event volume",color_discrete_sequence=["#16877f"])),use_container_width=True)
+    st.markdown("### Medallion architecture")
+    layers=st.columns(3)
+    cards=[
+      ("BRONZE","Raw event preservation","Immutable source snapshot stored as Parquet.","#315b91"),
+      ("SILVER","Validated and conformed","Typed, deduplicated records with rejected rows retained.","#16877f"),
+      ("GOLD","Curated analytics","Business-ready aggregates queried through DuckDB.","#d69e36")]
+    for col,(label,title,copy,color) in zip(layers,cards):
+        with col:
+            st.markdown(f'<div class="layer-card"><div class="layer-label" style="color:{color}"><span class="layer-dot" style="background:{color}"></span>{label} LAYER</div><h3>{title}</h3><p>{copy}</p></div>',unsafe_allow_html=True)
+    st.dataframe(pd.DataFrame([
+      {"Layer":"Bronze","Purpose":"Immutable raw events","Path":summary["bronze_path"]},
+      {"Layer":"Silver","Purpose":"Validated, typed and deduplicated records","Path":summary["silver_path"]},
+      {"Layer":"Gold","Purpose":"Curated analytical aggregates","Path":"data/gold/"}]),use_container_width=True,hide_index=True)
 with tabs[1]:
-    st.markdown("### Category performance (DuckDB over Parquet)")
+    section("02 / Analyse","Gold-layer business intelligence","Explore category-level aggregates produced from curated Parquet data using DuckDB.")
     st.dataframe(category.round(2),use_container_width=True,hide_index=True)
+    a,b=st.columns(2)
+    a.plotly_chart(style_chart(px.bar(category,x="category",y="gross_value",color="category",title="Gross event value by category",color_discrete_sequence=["#315b91","#16877f","#d69e36","#7b6ca8","#4b88a2","#8b9bb0"])),use_container_width=True)
+    b.plotly_chart(style_chart(px.bar(category,x="category",y="customers",color_discrete_sequence=["#16877f"],title="Distinct synthetic customers by category")),use_container_width=True)
     st.download_button("Download category aggregates",category.to_csv(index=False),"category_aggregates.csv","text/csv")
-    st.plotly_chart(px.bar(category,x="category",y="gross_value",color="category",title="Gross event value by category",template="plotly_white"),use_container_width=True)
 with tabs[2]:
-    st.json(summary)
-    st.metric("Rejection rate",f"{summary['rejection_rate']:.2%}")
-    st.metric("Duplicate event IDs after Silver deduplication",summary["duplicate_event_ids"])
+    section("03 / Assure","Data quality and pipeline controls","Review rejected records, event completeness and deduplication checks.")
+    q=st.columns(3)
+    q[0].metric("Rejection rate",f"{summary['rejection_rate']:.2%}")
+    q[1].metric("Duplicate IDs after Silver",f"{summary['duplicate_event_ids']:,}")
+    q[2].metric("Null cells in valid data",f"{summary['null_cells_valid']:,}")
+    quality=pd.DataFrame([
+      {"Quality indicator":"Raw events","Value":summary["raw_events"]},
+      {"Quality indicator":"Accepted Silver events","Value":summary["valid_events"]},
+      {"Quality indicator":"Rejected events","Value":summary["rejected_events"]},
+      {"Quality indicator":"Unique event identifiers","Value":summary["unique_event_ids"]},
+      {"Quality indicator":"Duplicate IDs after Silver","Value":summary["duplicate_event_ids"]}])
+    st.dataframe(quality,use_container_width=True,hide_index=True)
+    with st.expander("Inspect complete pipeline quality report"):
+        st.json(summary)
 with tabs[3]:
-    st.markdown("Bronze → Silver → Gold → DuckDB / Parquet → Streamlit")
-    st.markdown("Optional services: Kafka KRaft for streaming ingestion, MinIO for S3-compatible object storage, Spark for distributed aggregation, and Airflow for scheduled orchestration.")
+    section("04 / Engineer","Architecture and run metadata","Review the execution metadata and optional infrastructure integration points.")
+    st.markdown("**Data flow:** Bronze → Silver → Gold → DuckDB / Parquet → Streamlit")
+    st.markdown("**Optional infrastructure:** Kafka KRaft for streaming ingestion, MinIO for S3-compatible object storage, Spark for distributed aggregation and Airflow for scheduled orchestration.")
+    st.json({"seed":summary["seed"],"pipeline_duration_seconds":summary["pipeline_duration_seconds"],"gold_tables":summary["gold_tables"]})
     st.download_button("Download run summary",json.dumps(summary,indent=2),"run_summary.json","application/json")
+st.markdown("<div class='footer'><strong>Distributed Data Intelligence Platform</strong> · Portfolio demonstration v1.1.0<br>Synthetic events · Parquet medallion architecture · Optional distributed integrations</div>",unsafe_allow_html=True)
