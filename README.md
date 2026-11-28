@@ -162,6 +162,12 @@ No throughput or latency claims are hard-coded: benchmark values should be gener
 - [Security and responsible use](docs/security.md)
 - [Research questions](docs/research-questions.md)
 
+## Live Streamlit dashboard
+
+**[Open the Distributed Data Intelligence Platform](https://distributed-data-engineering-platform-txm65vhyk9jnyhh3ekvbje.streamlit.app/)**
+
+The hosted dashboard runs the local synthetic-data pipeline and presents the Bronze-Silver-Gold outputs through DuckDB and Streamlit. Kafka, Spark, MinIO and Airflow are optional infrastructure integrations for local Docker-based experimentation; they are not running as managed services in the public Streamlit deployment.
+
 ## Research question
 
 How do batch and event-streaming data architectures compare in throughput, end-to-end latency, data quality, fault recovery and resource consumption when processing equivalent synthetic event workloads?
