@@ -24,7 +24,9 @@ def write_silver(valid: pd.DataFrame, rejected: pd.DataFrame, root: str | Path) 
     events = base / "events"
     events.mkdir(parents=True, exist_ok=True)
     valid.to_parquet(events / "events.parquet", index=False)
-    rejected.to_parquet(base / "rejected" / "events.parquet", index=False)
+    rejected_path = base / "rejected"
+    rejected_path.mkdir(parents=True, exist_ok=True)
+    rejected.to_parquet(rejected_path / "events.parquet", index=False)
     return events
 
 def build_gold(valid: pd.DataFrame) -> dict[str, pd.DataFrame]:
