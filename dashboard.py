@@ -81,8 +81,21 @@ m[2].metric("Rejected events",f"{summary['rejected_events']:,}")
 m[3].metric("Pipeline duration",f"{summary['pipeline_duration_seconds']:.2f}s")
 st.info("Synthetic data only. The public dashboard runs the lightweight local batch pipeline. Kafka, Spark, MinIO and Airflow are optional infrastructure integrations and are not running as managed services here.")
 
-tabs=st.tabs(["Platform overview","Gold analytics","Data quality","Architecture & run metadata"])
-with tabs[0]:
+with st.sidebar:
+    st.markdown("## ◈ DATA PLATFORM")
+    st.caption("Distributed data intelligence workspace")
+    st.divider()
+    st.markdown("### WORKSPACE NAVIGATION")
+    page=st.radio("Navigate",["Executive overview","Gold analytics","Data quality","Pipeline architecture"],label_visibility="collapsed")
+    st.divider()
+    st.caption("CURRENT PIPELINE")
+    st.markdown("**Bronze → Silver → Gold**")
+    st.caption(f"{summary['valid_events']:,} accepted events · Seed {summary['seed']}")
+    st.progress(float(summary["valid_events"]/max(summary["raw_events"],1)),text=f"Acceptance rate · {summary['valid_events']/max(summary['raw_events'],1):.1%}")
+    st.divider()
+    st.markdown("[GitHub repository ↗](https://github.com/trevorsixey-svg/distributed-data-engineering-platform)")
+
+if page=="Executive overview":
     section("01 / Observe","Event activity and medallion layers","Inspect event volume patterns and follow records through the three analytical storage layers.")
     a,b=st.columns(2)
     a.plotly_chart(style_chart(px.bar(category,x="category",y="events",color="category",title="Events by product category",color_discrete_sequence=["#315b91","#16877f","#d69e36","#7b6ca8","#4b88a2","#8b9bb0"])),use_container_width=True)
@@ -100,14 +113,14 @@ with tabs[0]:
       {"Layer":"Bronze","Purpose":"Immutable raw events","Path":summary["bronze_path"]},
       {"Layer":"Silver","Purpose":"Validated, typed and deduplicated records","Path":summary["silver_path"]},
       {"Layer":"Gold","Purpose":"Curated analytical aggregates","Path":"data/gold/"}]),use_container_width=True,hide_index=True)
-with tabs[1]:
+elif page=="Gold analytics":
     section("02 / Analyse","Gold-layer business intelligence","Explore category-level aggregates produced from curated Parquet data using DuckDB.")
     st.dataframe(category.round(2),use_container_width=True,hide_index=True)
     a,b=st.columns(2)
     a.plotly_chart(style_chart(px.bar(category,x="category",y="gross_value",color="category",title="Gross event value by category",color_discrete_sequence=["#315b91","#16877f","#d69e36","#7b6ca8","#4b88a2","#8b9bb0"])),use_container_width=True)
     b.plotly_chart(style_chart(px.bar(category,x="category",y="customers",color_discrete_sequence=["#16877f"],title="Distinct synthetic customers by category")),use_container_width=True)
     st.download_button("Download category aggregates",category.to_csv(index=False),"category_aggregates.csv","text/csv")
-with tabs[2]:
+elif page=="Data quality":
     section("03 / Assure","Data quality and pipeline controls","Review rejected records, event completeness and deduplication checks.")
     q=st.columns(3)
     q[0].metric("Rejection rate",f"{summary['rejection_rate']:.2%}")
@@ -122,7 +135,7 @@ with tabs[2]:
     st.dataframe(quality,use_container_width=True,hide_index=True)
     with st.expander("Inspect complete pipeline quality report"):
         st.json(summary)
-with tabs[3]:
+else:
     section("04 / Engineer","Architecture and run metadata","Review the execution metadata and optional infrastructure integration points.")
     st.markdown("**Data flow:** Bronze → Silver → Gold → DuckDB / Parquet → Streamlit")
     st.markdown("**Optional infrastructure:** Kafka KRaft for streaming ingestion, MinIO for S3-compatible object storage, Spark for distributed aggregation and Airflow for scheduled orchestration.")
