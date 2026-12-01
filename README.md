@@ -14,6 +14,7 @@ A reproducible data-engineering reference project demonstrating event ingestion,
 6. Query Parquet datasets with DuckDB and expose results in a Streamlit dashboard.
 7. Demonstrate distributed processing with an optional PySpark job.
 8. Orchestrate repeatable workflows and monitor data quality, throughput and failures.
+9. Preserve immutable, run-scoped Bronze/Silver/Gold snapshots with SHA-256 artifact fingerprints and an append-only execution history.
 
 ## Architecture
 
@@ -147,6 +148,8 @@ spark-submit spark/jobs/aggregate_events.py --input data/silver/events --output 
 ```
 
 ## Evaluation framework
+
+The dashboard's Run History & Lineage workspace compares prior execution quality and duration, opens a selected run's immutable artifact manifest, and exports run metadata. Each new pipeline execution stores a versioned JSON report and SHA-256 fingerprints for the run-scoped Parquet artefacts. The latest Bronze/Silver/Gold paths remain available for the existing SQL and dashboard workflow.
 
 The pipeline reports event counts at each medallion layer, duplicate and invalid-record counts, null rates, event-time coverage, processing duration and output row counts. The optional streaming path records consumed message counts and consumer errors. The Spark job can be benchmarked against DuckDB/Pandas on the same generated input.
 
