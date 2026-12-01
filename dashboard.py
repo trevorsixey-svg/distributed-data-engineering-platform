@@ -259,7 +259,7 @@ with st.sidebar:
     st.caption("Distributed data intelligence workspace")
     st.divider()
     st.markdown("### WORKSPACE NAVIGATION")
-    page=st.radio("Navigate",["Executive overview","Gold analytics","Data quality","Pipeline architecture"],label_visibility="collapsed")
+    page=st.radio("Navigate",["Executive overview","Gold analytics","Data quality","Pipeline architecture","Run history & lineage"],label_visibility="collapsed")
     st.divider()
     st.caption("CURRENT PIPELINE")
     st.markdown("**Bronze → Silver → Gold**")
@@ -308,10 +308,119 @@ elif page=="Data quality":
     st.dataframe(quality,use_container_width=True,hide_index=True)
     with st.expander("Inspect complete pipeline quality report"):
         st.json(summary)
-else:
+elif page=="Pipeline architecture":
     section("04 / Engineer","Architecture and run metadata","Review the execution metadata and optional infrastructure integration points.")
     st.markdown("**Data flow:** Bronze → Silver → Gold → DuckDB / Parquet → Streamlit")
     st.markdown("**Optional infrastructure:** Kafka KRaft for streaming ingestion, MinIO for S3-compatible object storage, Spark for distributed aggregation and Airflow for scheduled orchestration.")
-    st.json({"seed":summary["seed"],"pipeline_duration_seconds":summary["pipeline_duration_seconds"],"gold_tables":summary["gold_tables"]})
+    st.json({"seed":summary["seed"],"pipeline_duration_seconds":summary["pipeline_duration_seconds"],"gold_tables":summary["gold_tables"],"run_id":summary.get("run_id","Legacy run")})
     st.download_button("Download run summary",json.dumps(summary,indent=2),"run_summary.json","application/json")
+else:
+    section(
+        "05 / Lineage",
+        "Pipeline run history and artifact lineage",
+        "Inspect prior synthetic pipeline executions, compare data-quality outcomes and verify the stored Bronze, Silver and Gold artifact fingerprints.",
+    )
+    history_path=REPORTS/"run_history.json"
+    if history_path.exists():
+        try:
+            history_records=json.loads(history_path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError,OSError):
+            history_records=[]
+    else:
+        history_records=[]
+    current_run_id=summary.get("run_id")
+    if current_run_id and not any(item.get("run_id")==current_run_id for item in history_records):
+        history_records.insert(0,{
+            "run_id":current_run_id,
+            "run_started_at":summary.get("run_started_at"),
+            "seed":summary.get("seed"),
+            "raw_events":summary.get("raw_events"),
+            "valid_events":summary.get("valid_events"),
+            "rejected_events":summary.get("rejected_events"),
+            "rejection_rate":summary.get("rejection_rate"),
+            "pipeline_duration_seconds":summary.get("pipeline_duration_seconds"),
+            "artifact_root":summary.get("artifact_root",""),
+            "artifact_count":len(summary.get("artifact_manifest",[])),
+        })
+    history_frame=pd.DataFrame(history_records)
+    if history_frame.empty:
+        st.info("No versioned run history is available yet. Execute a new pipeline run to create an immutable run snapshot.")
+    else:
+        history_frame["acceptance_rate"]=1-history_frame["rejection_rate"].fillna(0)
+        history_frame["run_label"]=history_frame["run_started_at"].fillna("Legacy run").astype(str)
+        metrics=st.columns(4)
+        metrics[0].metric("Recorded runs",f"{len(history_frame):,}")
+        metrics[1].metric("Latest accepted events",f"{int(history_frame.iloc[0]['valid_events']):,}")
+        metrics[2].metric("Latest rejection rate",f"{float(history_frame.iloc[0]['rejection_rate']):.2%}")
+        metrics[3].metric("Latest artifacts",f"{int(history_frame.iloc[0].get('artifact_count',0)):,}")
+        trend_left,trend_right=st.columns(2)
+        ordered=history_frame.sort_values("run_started_at")
+        with trend_left:
+            st.plotly_chart(
+                style_chart(px.line(ordered,x="run_started_at",y="acceptance_rate",markers=True,title="Data acceptance rate by run",color_discrete_sequence=["#16877f"]),330),
+                use_container_width=True,
+            )
+        with trend_right:
+            st.plotly_chart(
+                style_chart(px.line(ordered,x="run_started_at",y="pipeline_duration_seconds",markers=True,title="Pipeline duration by run",color_discrete_sequence=["#315b91"]),330),
+                use_container_width=True,
+            )
+        st.markdown("### Execution register")
+        display_columns=["run_id","run_started_at","seed","raw_events","valid_events","rejected_events","rejection_rate","pipeline_duration_seconds","artifact_count"]
+        st.dataframe(history_frame[display_columns].round(4),use_container_width=True,hide_index=True)
+        selected_run=st.selectbox("Select a run to inspect its lineage",history_frame["run_id"].astype(str).tolist())
+        selected_path=REPORTS/"runs"/f"{selected_run}.json"
+        if selected_path.exists():
+            selected_summary=json.loads(selected_path.read_text(encoding="utf-8"))
+        elif current_run_id==selected_run:
+            selected_summary=summary
+        else:
+            selected_summary={}
+        if selected_summary:
+            st.markdown("### Selected run quality and lineage")
+            a,b,c,d=st.columns(4)
+            a.metric("Raw events",f"{int(selected_summary.get('raw_events',0)):,}")
+            b.metric("Silver events",f"{int(selected_summary.get('valid_events',0)):,}")
+            c.metric("Rejected events",f"{int(selected_summary.get('rejected_events',0)):,}")
+            d.metric("Pipeline duration",f"{float(selected_summary.get('pipeline_duration_seconds',0)):.2f}s")
+            manifest=pd.DataFrame(selected_summary.get("artifact_manifest",[]))
+            if not manifest.empty:
+                st.dataframe(manifest,use_container_width=True,hide_index=True)
+                st.download_button(
+                    "Download selected artifact manifest (CSV)",
+                    manifest.to_csv(index=False).encode("utf-8"),
+                    f"{selected_run}_artifact_manifest.csv",
+                    "text/csv",
+                )
+            else:
+                st.info("This is a legacy run without an immutable artifact manifest. New runs will retain versioned files and SHA-256 fingerprints.")
+            st.download_button(
+                "Download selected run report (JSON)",
+                json.dumps(selected_summary,indent=2),
+                f"{selected_run}_run_report.json",
+                "application/json",
+            )
+        st.download_button(
+            "Download run history (CSV)",
+            history_frame.to_csv(index=False).encode("utf-8"),
+            "pipeline_run_history.csv",
+            "text/csv",
+        )
+
+    st.markdown("### Execute a new reproducible pipeline run")
+    run_controls=st.columns(3)
+    with run_controls[0]:
+        new_event_count=st.number_input("Synthetic events",min_value=100,max_value=200000,value=50000,step=5000)
+    with run_controls[1]:
+        new_seed=st.number_input("Random seed",min_value=0,max_value=2147483647,value=42,step=1)
+    with run_controls[2]:
+        run_clicked=st.button("Run and preserve new snapshot",type="primary",use_container_width=True)
+    if run_clicked:
+        with st.spinner("Validating events and writing Bronze, Silver and Gold snapshots..."):
+            try:
+                run_pipeline(int(new_event_count),int(new_seed))
+                st.success("Pipeline run completed. The immutable run snapshot and history record have been saved.")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Pipeline run failed: {exc}")
 st.markdown("<div class='footer'><strong>Distributed Data Intelligence Platform</strong> · Portfolio demonstration v1.1.0<br>Synthetic events · Parquet medallion architecture · Optional distributed integrations</div>",unsafe_allow_html=True)
