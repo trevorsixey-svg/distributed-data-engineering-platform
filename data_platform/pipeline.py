@@ -5,7 +5,7 @@ import hashlib
 import json
 import shutil
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 from data_platform.generator import generate_events
@@ -18,7 +18,7 @@ REPORT_ROOT=ROOT/"reports"
 
 def run_pipeline(n_events: int = 50000, seed: int = 42) -> dict:
     started=time.perf_counter()
-    run_started_at=datetime.now(timezone.utc)
+    run_started_at=datetime.now(UTC)
     run_id=run_started_at.strftime("%Y%m%dT%H%M%S%fZ")+"-"+uuid4().hex[:8]
     raw=generate_events(n_events,seed)
     bronze=write_bronze(raw,DATA_ROOT)
