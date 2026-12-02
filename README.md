@@ -168,9 +168,9 @@ No throughput or latency claims are hard-coded: benchmark values should be gener
 - [Security and responsible use](docs/security.md)
 - [Research questions](docs/research-questions.md)
 
-## Streamlit app URL (sign-in currently required)
+## Live public Streamlit application
 
-**[Open the Distributed Data Intelligence Platform app URL (sign-in required)](https://distributed-data-engineering-platform-txm65vhyk9jnyhh3ekvbje.streamlit.app/)**
+**[Open the Distributed Data Intelligence Platform public Streamlit application](https://distributed-data-engineering-platform-txm65vhyk9jnyhh3ekvbje.streamlit.app/)**
 
 The hosted dashboard runs the local synthetic-data pipeline and presents the Bronze-Silver-Gold outputs through DuckDB and Streamlit. Kafka, Spark, MinIO and Airflow are optional infrastructure integrations for local Docker-based experimentation; they are not running as managed services in the public Streamlit deployment.
 
