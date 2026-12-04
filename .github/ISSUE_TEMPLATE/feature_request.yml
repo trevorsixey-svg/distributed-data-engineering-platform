@@ -1,0 +1,32 @@
+name: Feature request
+description: Propose a measurable improvement to the distributed data engineering platform.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Data engineering need
+      description: What ingestion, transformation, quality or observability limitation should be addressed?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Include schema contracts, idempotency, failure recovery, data quality checks and tests.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Data and infrastructure safeguards
+      description: Explain how credentials, personal data and service exposure will be protected.
+    validations:
+      required: true
