@@ -7,7 +7,7 @@ license = { file = "LICENSE" }
 
 [project.optional-dependencies]
 kafka = ["kafka-python>=2.0,<3"]
-spark = ["pyspark>=3.5,<4"]
+spark = ["pyspark>=3.5,<5"]
 airflow = ["apache-airflow>=2.9,<4"]
 
 [tool.pytest.ini_options]
