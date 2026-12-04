@@ -1,0 +1,34 @@
+name: Bug report
+description: Report a reproducible defect in the distributed data engineering platform.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Use synthetic event records only. Do not include real customer data, payment information, credentials, tokens or private infrastructure endpoints."
+  - type: textarea
+    id: summary
+    attributes:
+      label: Observed behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps
+      description: Include the command, service profile and smallest synthetic example.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitised logs
+      description: Remove secrets and sensitive endpoints.
+    validations:
+      required: false
