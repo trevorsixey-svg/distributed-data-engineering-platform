@@ -24,12 +24,14 @@ def test_kafka_topic_admin_reports_missing_optional_dependency(monkeypatch):
 
 def test_produce_serializes_events_and_closes_producer(monkeypatch):
     sent = []
+    created = []
 
     class FakeProducer:
         def __init__(self, **kwargs):
             self.serializer = kwargs["value_serializer"]
             self.flushed = False
             self.closed = False
+            created.append(self)
 
         def send(self, topic, value, key):
             sent.append((topic, self.serializer(value), key))
@@ -40,8 +42,7 @@ def test_produce_serializes_events_and_closes_producer(monkeypatch):
         def close(self):
             self.closed = True
 
-    producer = FakeProducer()
-    monkeypatch.setattr(kafka_io, "_kafka", lambda: (lambda **_: producer, None))
+    monkeypatch.setattr(kafka_io, "_kafka", lambda: (FakeProducer, None))
     monkeypatch.setattr(
         kafka_io,
         "generate_events",
@@ -54,16 +55,17 @@ def test_produce_serializes_events_and_closes_producer(monkeypatch):
     assert [item[0] for item in sent] == ["synthetic-events", "synthetic-events"]
     assert json.loads(sent[0][1]) == {"event_id": "evt-1", "value": 3}
     assert sent[0][2] == b"evt-1"
-    assert producer.flushed is True
-    assert producer.closed is True
+    assert created[0].flushed is True
+    assert created[0].closed is True
 
 
 def test_producer_closes_when_event_send_fails(monkeypatch):
-    class FakeProducer:
-        closed = False
+    created = []
 
+    class FakeProducer:
         def __init__(self, **kwargs):
-            pass
+            self.closed = False
+            created.append(self)
 
         def send(self, *args, **kwargs):
             raise RuntimeError("broker unavailable")
@@ -71,8 +73,7 @@ def test_producer_closes_when_event_send_fails(monkeypatch):
         def close(self):
             self.closed = True
 
-    producer = FakeProducer()
-    monkeypatch.setattr(kafka_io, "_kafka", lambda: (lambda **_: producer, None))
+    monkeypatch.setattr(kafka_io, "_kafka", lambda: (FakeProducer, None))
     monkeypatch.setattr(
         kafka_io,
         "generate_events",
@@ -81,7 +82,7 @@ def test_producer_closes_when_event_send_fails(monkeypatch):
 
     with pytest.raises(RuntimeError, match="broker unavailable"):
         kafka_io.produce("synthetic-events", 1, 7)
-    assert producer.closed is True
+    assert created[0].closed is True
 
 
 def test_consume_respects_limit_writes_jsonl_and_closes_consumer(tmp_path, monkeypatch):
