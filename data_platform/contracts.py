@@ -13,7 +13,7 @@ def validate_events(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     if missing:
         raise ValueError(f"Missing required event columns: {', '.join(missing)}")
     data = frame[REQUIRED_COLUMNS].copy()
-    data["event_time"] = pd.to_datetime(data["event_time"], utc=True, errors="coerce")
+    data["event_time"] = pd.to_datetime(data["event_time"], format="mixed", utc=True, errors="coerce")
     data["amount"] = pd.to_numeric(data["amount"], errors="coerce")
     data["quantity"] = pd.to_numeric(data["quantity"], errors="coerce")
     reasons = pd.Series("", index=data.index, dtype="string")
