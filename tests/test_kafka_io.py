@@ -214,3 +214,155 @@ def test_kafka_operations_reject_empty_topic_names():
         kafka_io.consume("", 1, "events.jsonl")
     with pytest.raises(ValueError, match="non-empty"):
         kafka_io.create_topic("")
+
+
+def test_create_topic_skips_existing_topic_and_closes_admin(monkeypatch):
+    instances = []
+
+    class FakeAdmin:
+        def __init__(self, **kwargs):
+            self.closed = False
+            self.create_calls = 0
+            instances.append(self)
+
+        def list_topics(self):
+            return {"already-there"}
+
+        def create_topics(self, topics):
+            self.create_calls += 1
+
+        def close(self):
+            self.closed = True
+
+    kafka_module = types.ModuleType("kafka")
+    kafka_module.__path__ = []
+    admin_module = types.ModuleType("kafka.admin")
+    admin_module.KafkaAdminClient = FakeAdmin
+    admin_module.NewTopic = object
+    monkeypatch.setitem(sys.modules, "kafka", kafka_module)
+    monkeypatch.setitem(sys.modules, "kafka.admin", admin_module)
+
+    kafka_io.create_topic("already-there")
+
+    assert instances[0].create_calls == 0
+    assert instances[0].closed is True
+
+
+def test_create_topic_closes_admin_when_creation_fails(monkeypatch):
+    instances = []
+
+    class FakeTopic:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    class FakeAdmin:
+        def __init__(self, **kwargs):
+            self.closed = False
+            instances.append(self)
+
+        def list_topics(self):
+            return set()
+
+        def create_topics(self, topics):
+            raise RuntimeError("broker rejected topic")
+
+        def close(self):
+            self.closed = True
+
+    kafka_module = types.ModuleType("kafka")
+    kafka_module.__path__ = []
+    admin_module = types.ModuleType("kafka.admin")
+    admin_module.KafkaAdminClient = FakeAdmin
+    admin_module.NewTopic = FakeTopic
+    monkeypatch.setitem(sys.modules, "kafka", kafka_module)
+    monkeypatch.setitem(sys.modules, "kafka.admin", admin_module)
+
+    with pytest.raises(RuntimeError, match="broker rejected topic"):
+        kafka_io.create_topic("new-topic")
+    assert instances[0].closed is True
+
+
+def test_consume_empty_stream_writes_empty_file_and_closes(tmp_path, monkeypatch):
+    class EmptyConsumer:
+        closed = False
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __iter__(self):
+            return iter(())
+
+        def close(self):
+            self.closed = True
+
+    consumer = EmptyConsumer()
+    monkeypatch.setattr(kafka_io, "_kafka", lambda: (None, lambda *a, **k: consumer))
+    output = tmp_path / "empty" / "events.jsonl"
+
+    assert kafka_io.consume("synthetic-events", 10, output) == 0
+    assert output.is_file()
+    assert output.read_text(encoding="utf-8").strip() == ""
+    assert consumer.closed is True
+
+
+def test_kafka_cli_routes_create_topic_and_consume_arguments(monkeypatch, capsys, tmp_path):
+    calls = []
+    monkeypatch.setattr(kafka_io, "create_topic", lambda topic: calls.append(("create", topic)))
+    monkeypatch.setattr(
+        kafka_io,
+        "consume",
+        lambda topic, max_events, output: calls.append(
+            ("consume", topic, max_events, output)
+        ) or 3,
+    )
+
+    monkeypatch.setattr(
+        sys, "argv", ["kafka-io", "create-topic", "--topic", "retail-events"]
+    )
+    kafka_io.main()
+    assert "Topic ready: retail-events" in capsys.readouterr().out
+
+    output = tmp_path / "events.jsonl"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "kafka-io",
+            "consume",
+            "--topic",
+            "retail-events",
+            "--max-events",
+            "3",
+            "--output",
+            str(output),
+        ],
+    )
+    kafka_io.main()
+
+    assert calls == [
+        ("create", "retail-events"),
+        ("consume", "retail-events", 3, str(output)),
+    ]
+    assert "Consumed 3 events" in capsys.readouterr().out
+
+
+def test_producer_closes_when_event_generation_fails(monkeypatch):
+    created = []
+
+    class FakeProducer:
+        def __init__(self, **kwargs):
+            self.closed = False
+            created.append(self)
+
+        def close(self):
+            self.closed = True
+
+    def fail_generation(n_events, seed):
+        raise RuntimeError("synthetic source failed")
+
+    monkeypatch.setattr(kafka_io, "_kafka", lambda: (FakeProducer, None))
+    monkeypatch.setattr(kafka_io, "generate_events", fail_generation)
+
+    with pytest.raises(RuntimeError, match="synthetic source failed"):
+        kafka_io.produce("synthetic-events", 1, 42)
+    assert created[0].closed is True
