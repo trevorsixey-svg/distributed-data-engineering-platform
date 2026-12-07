@@ -9,7 +9,7 @@ def generate_events(n_events: int = 50000, seed: int = 42) -> pd.DataFrame:
         raise ValueError("n_events must be at least 100")
     rng = np.random.default_rng(seed)
     start = pd.Timestamp("2025-01-01", tz="UTC")
-    seconds = int(pd.Timedelta(days=180).total_seconds())
+    seconds = 180 * 24 * 60 * 60
     times = start + pd.to_timedelta(rng.integers(0, seconds, n_events), unit="s")
     categories = rng.choice(["grocery", "electronics", "apparel", "home", "beauty", "sports"], n_events, p=[.28,.14,.18,.16,.12,.12])
     channel = rng.choice(["web", "mobile", "store"], n_events, p=[.38,.42,.20])
