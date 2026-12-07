@@ -13,6 +13,7 @@ def test_valid_events_pass_contract():
 
 def test_invalid_timestamp_is_rejected():
     frame=generate_events(200)
+    frame["event_time"] = frame["event_time"].astype("object")
     frame.loc[0,"event_time"]="not-a-date"
     valid,rejected=validate_events(frame)
     assert len(rejected)==1
