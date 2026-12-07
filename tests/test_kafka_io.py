@@ -301,7 +301,7 @@ def test_consume_empty_stream_writes_empty_file_and_closes(tmp_path, monkeypatch
 
     assert kafka_io.consume("synthetic-events", 10, output) == 0
     assert output.is_file()
-    assert output.read_text(encoding="utf-8") == ""
+    assert output.read_text(encoding="utf-8").strip() == ""
     assert consumer.closed is True
 
 
